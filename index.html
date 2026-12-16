@@ -29,7 +29,7 @@ input,select,textarea{font-size:16px;min-height:48px;border:1.5px solid var(--li
 header{background:var(--band);color:#fff;padding-block:calc(12px + var(--top,0px)) 20px}
 header :focus-visible{outline-color:#fff}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.bar h1{font-size:18px}.bar button{background:#fff;color:#1240e0}
+.bar h1{font-size:18px}.hb{display:flex;gap:8px;flex:none}.bar button{padding-inline:14px;position:relative}.bar button.un::after{content:"";position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ffd23f;border:2px solid #1240e0}.bar button{background:#fff;color:#1240e0}
 .nav{display:flex;align-items:center;margin:14px -10px 4px}
 .nav button{background:none;width:44px;padding:0;font-size:26px;line-height:1}
 .nav h2{font-size:18px;min-width:9.6em;text-align:center}
@@ -41,7 +41,7 @@ header :focus-visible{outline-color:#fff}
 @media(min-width:860px){.sum.has{grid-template-columns:auto minmax(0,1fr);align-items:end}#total{font-size:52px}}
 </style>
 <header><div class="wrap">
-<div class="bar"><h1>Mi patrimonio</h1><button id="openNote">Leer nota</button></div>
+<div class="bar"><h1>Mi patrimonio</h1><div class="hb"><button id="openNote">Abrir</button><button id="saveNote" hidden>Guardar</button></div></div>
 <div class="nav"><button id="prev" aria-label="Mes anterior">‹</button><h2 id="month" aria-live="polite"></h2><button id="next" aria-label="Mes siguiente">›</button></div>
 <div class="sum" id="sum"><div><p id="total" class="num"></p><p id="delta"></p><p id="year"></p><p id="warn"></p></div>
 <div id="plot" hidden><svg id="svg" role="img" aria-label="Evolución del patrimonio total; los datos están en el historial"></svg><div id="tip" hidden></div></div></div>
@@ -64,7 +64,7 @@ main h2{font-size:22px;margin-bottom:8px}
 table{width:100%;border-collapse:collapse;font-size:15px}th{font-size:14px;font-weight:500;color:var(--soft);padding:6px 0}
 th,td{text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
 td button{background:none;padding:8px 0;color:var(--key);white-space:nowrap}tr.on td:first-child button{color:var(--ink)}tr.on{background:var(--zone)}
-#saved{font-size:14px;color:var(--soft);margin-top:16px}
+#saved{font-size:14px;color:var(--soft);margin-top:8px}
 #none{background:var(--zone);border-radius:8px;padding:18px}
 @media(min-width:860px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px}}
 @media(max-width:420px){table{font-size:14px}}
@@ -72,9 +72,9 @@ td button{background:none;padding:8px 0;color:var(--key);white-space:nowrap}tr.o
 <main class="wrap">
 <section><h2>Cuentas</h2><ul id="list"></ul>
 <div class="acts"><button id="copyPrev">Copiar lo que falta del mes anterior</button><button id="wipe">Borrar este mes</button></div></section>
-<section><h2>Historial</h2><p id="none">Aún no hay meses. Toca una cuenta para anotar su saldo, o usa «Leer nota» para cargar los que ya tienes escritos.</p>
+<section><h2>Historial</h2><p id="none">Aún no hay meses. Toca una cuenta para anotar su saldo, o usa «Abrir» para cargar los de tu nota.</p>
 <table id="hist" hidden><thead><tr><th>Mes</th><th>Total</th><th>Variación</th><th>%</th></tr></thead><tbody id="rows"></tbody></table>
-<div class="acts"><button id="export" hidden>Copiar todo como nota</button></div><p id="saved"></p></section>
+<p id="nst" class="hint" style="margin-top:14px"></p><p id="saved"></p></section>
 </main>
 
 <style>
@@ -105,13 +105,19 @@ dialog::backdrop{background:#0008}dialog form{padding:18px 16px calc(18px + env(
 <div class="two"><button type="button" id="edNext"></button><button class="main" id="edOk">Guardar</button></div>
 </form></dialog>
 <dialog id="im" aria-labelledby="imT"><form id="imF">
-<div class="top"><div><h2 id="imT">Leer nota</h2><p>Pega el texto de tu nota o elige el archivo.</p></div><button type="button" id="imX" aria-label="Cerrar">×</button></div>
+<div class="top"><div><h2 id="imT">Abrir nota</h2><p>Elige el archivo guardado en iCloud Drive o pega el texto de la app Notas.</p></div><button type="button" id="imX" aria-label="Cerrar">×</button></div>
 <label class="lab" for="txt">Texto de la nota</label>
 <textarea id="txt" placeholder="Noviembre 2026&#10;Cuenta corriente: 1200 + 350&#10;Tarjeta: 500 USD&#10;Bolsa no invertido: 80"></textarea>
-<div class="two"><button type="button" id="pickB">Elegir archivo</button><button type="button" id="pasteB" hidden>Pegar</button></div>
+<div class="two"><button type="button" id="pickB">Elegir de iCloud</button><button type="button" id="pasteB" hidden>Pegar</button></div>
 <input type="file" id="file" accept=".txt,.md,.csv,.tsv,text/*" hidden>
 <div id="pv"></div>
+<div id="cf" hidden><label class="lab" for="cfS">Si un dato cambió en los dos sitios</label><select id="cfS"><option value="f">Usar el de la nota</option><option value="l">Mantener el de este dispositivo</option></select></div>
 <button class="main" id="imOk" disabled>Importar</button>
+</form></dialog>
+<dialog id="sv" aria-labelledby="svT"><form method="dialog">
+<div class="top"><div><h2 id="svT">Guardar nota</h2><p>Contiene todos los meses, con el mismo formato que tu nota.</p></div><button id="svX" aria-label="Cerrar">×</button></div>
+<div id="svF"><button type="button" class="main" id="svFile" style="width:100%">Guardar en iCloud Drive</button><p class="hint" style="margin-top:6px">En el iPhone elige «Guardar en Archivos», una carpeta de iCloud Drive y «Reemplazar» si ya existe <b>patrimonio.txt</b>.</p></div>
+<div><button type="button" id="svCopy" style="width:100%">Copiar el texto para la app Notas</button><p class="hint" style="margin-top:6px">Abre tu nota, selecciona todo y pega encima.</p></div>
 </form></dialog>
 <div id="toast" role="status" hidden><span id="tMsg"></span><button id="undo">Deshacer</button></div>
 
@@ -190,7 +196,7 @@ function formula(s){
 }
 // text of a note -> {months:{id:{v:{place:[{e,c}]},r:{USD:1.08}}}, bad:[lines]}
 function parseNote(text,def,today=new Date()){
-  const months={},bad=[],chk={};let pens=null,cur=null,ctx=null,yOnly=null,place=null,open=false,table=null;
+  const months={},bad=[],chk={};let full=false;let pens=null,cur=null,ctx=null,yOnly=null,place=null,open=false,table=null;
   const M=id=>months[id]??={v:{},r:{}};
   const setM=(y,m)=>{ctx=[y,m];cur=mid(y,m);if(months[cur])months[cur].v={};place=null;table=table};
   const put=(p,l)=>{const v=M(cur||def).v;v[p]=[...(v[p]||[]),...l]};
@@ -208,7 +214,8 @@ function parseNote(text,def,today=new Date()){
   for(const raw of text.replace(/\r/g,'').split('\n')){
     let line=raw.trim();if(!line)continue;
     let f=fold(line),m;
-    if(m=f.match(/cambio.*?1\s*(?:eur|€)\s*=\s*([\d.,]+)\s*([a-z]{3})/)){const x=+m[1].replace(',','.'),c=SYM[m[2]];if(c&&x>0){M(cur||def).r[c]=x;continue}}
+    if(f.startsWith('guardado desde mi patrimonio')){full=true;continue}
+    if(m=f.match(/^cambio.*?1\s*(?:eur|€)\s*=\s*([\d.,]+)\s*([a-z]{3})/)){const x=+m[1].replace(',','.'),c=SYM[m[2]];if(c&&x>0){M(cur||def).r[c]=x;continue}}
     if(m=f.match(/^[^\da-z]*(20\d\d)[^\da-z]*$/)){yOnly=+m[1];ctx=null;place=null;continue}
     const sep=line.includes('\t')?'\t':line.includes(';')?';':line.includes('|')?'|':null;
     const ps0=places(f);
@@ -237,7 +244,7 @@ function parseNote(text,def,today=new Date()){
   for(const k in months)if(!Object.keys(months[k].v).length&&!Object.keys(months[k].r).length)delete months[k];
   // compare with the totals written in the note
   const diff=[];for(const k in chk){const o=months[k];if(!o)continue;let t=0;for(const p in o.v)if(p!=='pension'||pens)for(const x of o.v[p])t+=calc(x.e)/(x.c==='EUR'?1:o.r[x.c]);if(Math.abs(t-chk[k])>.02)diff.push({id:k,note:chk[k],t})}
-  return{months,bad,pens,diff,checked:Object.keys(chk).length};
+  return{months,bad,pens,full,diff,checked:Object.keys(chk).length};
 }
 //END
 </script>
@@ -336,7 +343,7 @@ function render(){
     if(p==='pension')li.append(el('label',{className:'sw'},el('input',{type:'checkbox',id:'pens',role:'switch',checked:S.cfg.pens,onchange:e=>{S.cfg={pens:e.target.checked,t:now()};save('cfg');$('pens').focus()}}),'Contar la pensión en el total'));
     return li}));
   $('copyPrev').hidden=!(s.pr&&PL.some(([p])=>!lines(cur,p).length&&lines(s.pr,p).length));$('wipe').hidden=!has;
-  const all=ids();$('none').hidden=all.length>0;$('hist').hidden=$('export').hidden=!all.length;
+  const all=ids();$('none').hidden=all.length>0;$('hist').hidden=$('saveNote').hidden=!all.length;noteState();
   $('rows').replaceChildren(...all.map(stat).reverse().map(x=>{const q=x.ok&&x.pr?stat(x.pr):null,d=q?.ok?diff(x.t,q.t):null;
     const[Y,m]=x.id.split('-');
     return el('tr',{className:x.id===cur?'on':''},el('td',{},el('button',{onclick:()=>{cur=x.id;render();scrollTo({top:0})}},cap(MES[m-1].slice(0,3))+' '+Y)),
@@ -369,11 +376,11 @@ function tipAt(e){if(!xy.length)return;const x=e.clientX-$('svg').getBoundingCli
   const d=$('dot');d.setAttribute('cx',n[0]);d.setAttribute('cy',n[1]);d.setAttribute('visibility','visible')}
 
 /* ---- undo ---- */
-let back=null,backC=null,tt;
-const keep=list=>(backC=null,back=list.map(id=>[id,JSON.parse(JSON.stringify(S.m[id]||{v:{},r:{}}))]));
+let back=null,backC=null,backB=null,tt;
+const keep=list=>(backC=backB=null,back=list.map(id=>[id,JSON.parse(JSON.stringify(S.m[id]||{v:{},r:{}}))]));
 function toast(s,u){$('tMsg').textContent=s;$('undo').hidden=!u;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,u?9000:3500)}
 $('undo').onclick=()=>{const t=now();back.forEach(([id,o])=>{const m=M(id);
-  for(const p in{...m.v,...o.v})m.v[p]={t,l:o.v[p]?.l||[]};for(const c in{...m.r,...o.r})m.r[c]={t,x:o.r[c]?.x||0}});if(backC!==null)S.cfg={pens:backC,t};save('cfg',...back.map(b=>b[0]));$('toast').hidden=true};
+  for(const p in{...m.v,...o.v})m.v[p]={t,l:o.v[p]?.l||[]};for(const c in{...m.r,...o.r})m.r[c]={t,x:o.r[c]?.x||0}});if(backC!==null)S.cfg={pens:backC,t};if(backB!==null){B=JSON.parse(backB);keepB()}save('cfg',...back.map(b=>b[0]));$('toast').hidden=true};
 
 /* ---- editor ---- */
 let D=null,at=0; // D={p,l:[{e,c}],r:{USD:'1,08'}}
@@ -423,30 +430,91 @@ $('edF').onsubmit=e=>{e.preventDefault();if(commit())$('ed').close()};
 $('edNext').onclick=()=>{const i=PL.findIndex(x=>x[0]===D.p);if(commit())edit(PL[i+1][0])};
 $('edX').onclick=()=>$('ed').close();$('ed').onclose=()=>D=null;
 
-/* ---- note ---- */
-let N=null;
+/* ---- note ----
+   B is what the note held the last time this device opened or saved it. Comparing note, device and B
+   tells on which side a value changed, so two devices can take turns without losing anything. */
+let B=null;try{B=JSON.parse(localStorage.getItem(KEY+'-nota'))}catch{}
+const keepB=()=>{try{localStorage.setItem(KEY+'-nota',JSON.stringify(B))}catch{}};
+const group=l=>{const g={};for(const x of l){const e=x.e.replace(/\s/g,'');g[x.c]=(g[x.c]||'')+(g[x.c]&&e[0]!=='-'?'+':'')+e}return g};
+const canon=(l,rt)=>{const g=group(l||[]);return Object.keys(g).sort().map(c=>g[c]+' '+c+(c==='EUR'?'':'@'+(rt(c)||''))).join('|')};
+const here=(id,p)=>canon(lines(id,p),c=>rate(id,c));
+const snap=()=>({t:now(),pens:S.cfg.pens,m:Object.fromEntries(ids().map(id=>[id,Object.fromEntries(PL.map(([p])=>[p,here(id,p)]).filter(x=>x[1]))]))});
+const unsaved=()=>{if(!B)return ids().length>0;const a=snap(),k=new Set([...Object.keys(a.m),...Object.keys(B.m)]);
+  return a.pens!==B.pens||[...k].some(id=>PL.some(([p])=>(a.m[id]?.[p]||'')!==(B.m[id]?.[p]||'')))};
+function noteState(){const u=unsaved();$('saveNote').classList.toggle('un',u);$('saveNote').setAttribute('aria-label',u?'Guardar nota (hay cambios sin guardar)':'Guardar nota');
+  const d=B?.t&&new Date(B.t).toLocaleString('es-ES',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  $('nst').textContent=!ids().length?'':u?(d?`Hay cambios que no están en la nota (última vez: ${d}).`:'Aún no has guardado la nota.'):`La nota está al día (${d}).`}
+const EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const LET={cuenta:'K',fondos:'F',ahorro:'D',bolsa:'B',tarjeta:'R',pension:'P'};
+function noteText(){
+  const es=n=>String(n).replace('.',','),d=new Date();
+  return['TOTAL',`Guardado desde Mi patrimonio: ${d.toLocaleDateString('es-ES')} ${pad(d.getHours())}:${pad(d.getMinutes())}`,'',...ids().map(id=>{
+    const[y,m]=id.split('-'),k=rate(id,'DKK'),o=[EN[m-1]+' '+y.slice(2)],fx=new Set(),done=[];
+    const only=(p,...c)=>lines(id,p).every(x=>c.includes(x.c)),dk=k>7.2&&k<7.7;
+    const short=l=>{const g=group(l),t=[];if(g.EUR)t.push(g.EUR);if(g.DKK)t.push((/[+-]/.test(g.DKK)?`(${g.DKK})`:g.DKK)+'/'+es(k));return t.join('+')};
+    const long=p=>{const g=group(lines(id,p));Object.keys(g).forEach(c=>c!=='EUR'&&fx.add(c));o.push(NAME[p]+': '+Object.entries(g).map(([c,e])=>e+' '+c).join(' + ').replace(/\+ -/g,'- '))};
+    for(const p in LET){
+      const l=lines(id,p),q=p==='bolsa'?lines(id,'liquidez'):[];if(!l.length&&!q.length)continue;
+      const qs=q.length&&dk&&only('liquidez','DKK'),ok=p==='bolsa'?only(p,'EUR'):only(p,'EUR',...(dk?['DKK']:[]));
+      const all=[...(ok?l:[]),...(qs?q:[])];
+      if(all.length)o.push(LET[p]+'='+short(all)+(p==='pension'&&!S.cfg.pens?'x0':''));
+      if(!ok&&l.length)long(p);if(q.length&&!qs)long('liquidez');
+      done.push(LET[p]);
+    }
+    fx.forEach(c=>rate(id,c)&&o.push(`Cambio: 1 EUR = ${es(rate(id,c))} ${c}`));
+    const s=stat(id),kd=['cuenta','ahorro'].map(p=>val(id,p));
+    if(!s.miss.length){if(kd[0]&&kd[1])o.push('K+D='+nf(kd[0].t+kd[1].t));if(done.length>1)o.push(done.join('+')+'='+nf(s.t))}
+    return o.join('\n')+'\n'})].join('\n');
+}
+const savedNote=m=>{B=snap();keepB();render();$('sv').close();toast(m)};
+$('saveNote').onclick=()=>{$('svF').hidden=!PWA;$('sv').showModal()};
+$('svFile').onclick=async()=>{
+  const f=new File([noteText()],'patrimonio.txt',{type:'text/plain'});
+  try{
+    if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))await navigator.share({files:[f]});
+    else if(self.showSaveFilePicker){const h=await showSaveFilePicker({suggestedName:f.name,types:[{accept:{'text/plain':['.txt']}}]}),w=await h.createWritable();await w.write(f);await w.close()}
+    else{const a=el('a',{href:URL.createObjectURL(f),download:f.name});document.body.append(a);a.click();a.remove()}
+    savedNote('Nota guardada');
+  }catch(e){if(e.name!=='AbortError')toast('No se ha podido guardar. Prueba a copiar el texto.')}};
+$('svCopy').onclick=async()=>{try{await navigator.clipboard.writeText(noteText());savedNote('Texto copiado. Pégalo ahora en tu nota.')}catch{toast('No se ha podido copiar')}};
+
+let N=null,Q=null;
+function plan(){ // what to take from the note, what to keep, what changed on both sides
+  const q={take:[],clash:[],kept:0},F=N.months,all=new Set([...Object.keys(F),...(N.full?[...ids(),...Object.keys(B?.m||{})]:[])]);
+  for(const id of[...all].sort())for(const[p]of PL){
+    const f=canon(F[id]?.v[p],c=>F[id].r[c]||rate(id,c)),l=here(id,p),b=B?.m[id]?.[p]||'';
+    if(f===l||(!f&&!N.full))continue;
+    if(f===b)q.kept++;else if(l===b)q.take.push([id,p]);else if(f||b)q.clash.push([id,p]);else q.kept++;
+  }
+  return q}
 function preview(){
-  N=parseNote($('txt').value,cur);const k=Object.keys(N.months).sort();
-  $('pv').replaceChildren(...k.map(id=>el('div',{},el('h3',{},cap(mName(id))+(any(id)?' (sustituye lo anotado)':'')),...PL.filter(([p])=>N.months[id].v[p]).map(([p,n])=>el('p',{},el('span',{},n),el('span',{className:'num'},N.months[id].v[p].map(x=>nf(calc(x.e))+' '+x.c).join(' + ')))))));
-  if(N.diff.length)$('pv').prepend(el('div',{className:'bad'},'El total escrito en la nota no coincide con la suma:',...N.diff.map(d=>el('span',{},`${cap(mName(d.id))}: la nota dice ${eur(d.note)}, la suma da ${eur(d.t)}`))));
-  else if(N.checked)$('pv').prepend(el('p',{className:'hint',style:'border:0'},`Los totales de ${N.checked} ${N.checked>1?'meses coinciden':'mes coincide'} con los de tu nota.`));
-  if(N.bad.length)$('pv').append(el('div',{className:'bad'},'No he entendido estas líneas y no se importan:',...N.bad.map(b=>el('span',{},b))));
-  else if($('txt').value.trim()&&!k.length)$('pv').append(el('div',{className:'bad'},'No encuentro ninguna cuenta con importe en este texto.'));
-  $('imOk').disabled=!k.length;$('imOk').textContent=k.length>1?`Importar ${k.length} meses`:k.length?'Importar '+mName(k[0]):'Importar';
+  N=parseNote($('txt').value,cur);Q=plan();const k=Object.keys(N.months),show=l=>l?.length?Object.entries(group(l)).map(([c,e])=>nf(calc(e))+' '+c).join(' + '):'sin anotar';
+  const mark=new Set(Q.clash.map(String)),list=[...Q.take,...Q.clash].sort(),by=Map.groupBy?Map.groupBy(list,x=>x[0]):list.reduce((m,x)=>m.set(x[0],[...(m.get(x[0])||[]),x]),new Map());
+  const say=(c,t,...x)=>$('pv').append(el(c==='hint'?'p':'div',{className:c},t,...x.map(b=>el('span',{},b))));
+  $('pv').replaceChildren();
+  if(N.diff.length)say('bad','El total escrito en la nota no coincide con la suma:',...N.diff.map(d=>`${cap(mName(d.id))}: la nota dice ${eur(d.note)}, la suma da ${eur(d.t)}`));
+  else if(N.checked)say('hint',`Los totales de ${N.checked} ${N.checked>1?'meses coinciden':'mes coincide'} con los de tu nota.`);
+  if(N.bad.length)say('bad','No he entendido estas líneas y no se importan:',...N.bad);
+  if(!k.length&&$('txt').value.trim()&&!N.bad.length)say('bad','No encuentro ninguna cuenta con importe en este texto.');
+  if(k.length&&!list.length)say('hint','No hay nada nuevo en la nota.');
+  if(k.length&&Q.kept)say('hint',`Se ${Q.kept>1?`conservan ${Q.kept} datos`:'conserva 1 dato'} de este dispositivo que la nota aún no tiene. Guarda la nota después.`);
+  by.forEach((xs,id)=>$('pv').append(el('div',{},el('h3',{},cap(mName(id))),...xs.map(x=>{const p=x[1],f=N.months[id]?.v[p];
+    return el('p',{},el('span',{},NAME[p]),el('span',{className:'num',style:'text-align:right'},mark.has(String(x))?`nota: ${show(f)} · aquí: ${show(lines(id,p))}`:show(f)))}))));
+  $('cf').hidden=!Q.clash.length;
+  const n=by.size;$('imOk').disabled=!k.length;$('imOk').textContent=n>1?`Importar ${n} meses`:n?'Importar '+mName([...by.keys()][0]):'Importar';
 }
 const openNote=t=>{if(t!=null)$('txt').value=t;preview();if(!$('im').open)$('im').showModal()};
 $('openNote').onclick=()=>openNote();$('imX').onclick=()=>$('im').close();$('txt').oninput=preview;
 $('pickB').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(f)openNote(await readText(f));e.target.value=''};
 async function readText(f){const b=await f.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1252').decode(b)}}
 if(PWA&&navigator.clipboard?.readText){$('pasteB').hidden=false;$('pasteB').onclick=async()=>{try{openNote(await navigator.clipboard.readText())}catch{$('txt').focus()}}}
-$('imF').onsubmit=e=>{e.preventDefault();const k=Object.keys(N.months).sort();if(!k.length)return;keep(k);const t=now();
-  k.forEach(id=>{const m=M(id);for(const p in N.months[id].v)m.v[p]={t,l:N.months[id].v[p]};for(const c in N.months[id].r)m.r[c]={t,x:N.months[id].r[c]}});
-  if(N.pens!==null&&N.pens!==S.cfg.pens){backC=S.cfg.pens;S.cfg={pens:N.pens,t};save('cfg')}
-  cur=k.at(-1);save(...k);fillRates(k);$('txt').value='';$('im').close();toast(k.length>1?k.length+' meses importados':cap(mName(cur))+' importado',true)};
-$('export').onclick=async()=>{
-  const t=ids().map(id=>[cap(mName(id)),...PL.filter(([p])=>lines(id,p).length).map(([p,n])=>n+': '+lines(id,p).map(x=>x.e+' '+x.c).join(' + ').replace(/\+ -/g,'- ')),
-    ...Object.entries(S.m[id].r).filter(r=>r[1].x).map(([c,r])=>`Cambio: 1 EUR = ${String(r.x).replace('.',',')} ${c}`)].join('\n')).join('\n\n');
-  try{await navigator.clipboard.writeText(t);toast('Copiado. Pégalo en tu nota como copia de seguridad.')}catch{openNote(t);$('txt').select()}};
+$('imF').onsubmit=e=>{e.preventDefault();if(!Object.keys(N.months).length)return;
+  const xs=[...Q.take,...($('cfS').value==='f'?Q.clash:[])],k=[...new Set(xs.map(x=>x[0]))].sort(),t=now();keep(k);backB=JSON.stringify(B);
+  for(const[id,p]of xs){const F=N.months[id],l=F?.v[p]||[];M(id).v[p]={t,l};for(const{c}of l)if(F.r[c])M(id).r[c]={t,x:F.r[c]}}
+  if(N.pens!==null&&N.pens!==S.cfg.pens&&N.pens!==B?.pens){backC=S.cfg.pens;S.cfg={pens:N.pens,t}}
+  const nb=N.full||!B?{m:{}}:B;nb.t=t;nb.pens=N.pens??nb.pens??S.cfg.pens;
+  for(const id in N.months)for(const p in N.months[id].v)(nb.m[id]??={})[p]=canon(N.months[id].v[p],c=>N.months[id].r[c]||rate(id,c));
+  B=nb;keepB();if(k.length)cur=k.at(-1);save('cfg',...k);fillRates(k);$('txt').value='';$('im').close();toast(k.length>1?k.length+' meses importados':k.length?cap(mName(cur))+' importado':'La nota ya estaba al día',k.length>0)};
 
 $('prev').onclick=()=>{cur=shift(cur,-1);render()};$('next').onclick=()=>{if(cur<nowId())cur=shift(cur,1);render()};
 $('copyPrev').onclick=()=>{const pr=stat(cur).pr;if(!pr)return;keep([cur]);const t=now();PL.forEach(([p])=>{const l=lines(pr,p);if(!lines(cur,p).length&&l.length)M(cur).v[p]={t,l:l.map(x=>({...x}))}});for(const{c}of PL.flatMap(([p])=>lines(cur,p)))if(c==='DKK'&&!raw(cur,c)&&rate(cur,c))M(cur).r[c]={t,x:rate(cur,c)};save(cur);fillRates([cur]);toast('Copiado de '+mName(pr),true)};
