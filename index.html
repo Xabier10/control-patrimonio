@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Mi patrimonio</title>
 <meta name="claude:search" content="Registro mensual de patrimonio en español: se anota a fin de mes el saldo de siete cuentas, con sumas y restas y en varias divisas, y calcula el total en euros y la variación. Franja azul cobalto con el total y una línea de evolución, lista de cuentas e historial. También llamado control de ahorro, net worth tracker.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
@@ -10,7 +10,7 @@
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0d14,#eef1fb);--soft:light-dark(#555c70,#a2aac4);--zone:light-dark(#eef2ff,#151b30);--line:light-dark(#d9def0,#28304b);--key:light-dark(#1240e0,#8ea6ff);--band:light-dark(#1240e0,#10226f);--up:light-dark(#0a7040,#5fd39a);--down:light-dark(#b3261e,#ff9a90);--on:light-dark(#fff,#0a0d18)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}html,body,dialog{touch-action:pan-x pan-y}html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,.num{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;line-height:1.1;margin:0}
 p{margin:0}.num,td{font-variant-numeric:tabular-nums}
@@ -519,6 +519,9 @@ $('imF').onsubmit=e=>{e.preventDefault();if(!Object.keys(N.months).length)return
 $('prev').onclick=()=>{cur=shift(cur,-1);render()};$('next').onclick=()=>{if(cur<nowId())cur=shift(cur,1);render()};
 $('copyPrev').onclick=()=>{const pr=stat(cur).pr;if(!pr)return;keep([cur]);const t=now();PL.forEach(([p])=>{const l=lines(pr,p);if(!lines(cur,p).length&&l.length)M(cur).v[p]={t,l:l.map(x=>({...x}))}});for(const{c}of PL.flatMap(([p])=>lines(cur,p)))if(c==='DKK'&&!raw(cur,c)&&rate(cur,c))M(cur).r[c]={t,x:rate(cur,c)};save(cur);fillRates([cur]);toast('Copiado de '+mName(pr),true)};
 $('wipe').onclick=()=>{keep([cur]);const t=now();for(const p in M(cur).v)M(cur).v[p]={t,l:[]};save(cur);toast(cap(mName(cur))+' borrado',true)};
+
+// iOS puede ignorar user-scalable=no: se anula también el gesto de pellizco
+for(const g of['gesturestart','gesturechange'])document.addEventListener(g,e=>e.preventDefault(),{passive:false});
 
 render();
 const hot=self.claude?.hot;
