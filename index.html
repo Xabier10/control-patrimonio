@@ -29,7 +29,7 @@ input,select,textarea{font-size:16px;min-height:48px;border:1.5px solid var(--li
 header{background:var(--band);color:#fff;padding-block:calc(12px + var(--top,0px)) 20px}
 header :focus-visible{outline-color:#fff}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.bar h1{font-size:18px}.hb{display:flex;gap:8px;flex:none}.bar button{padding-inline:14px;position:relative}.bar button.un::after{content:"";position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ffd23f;border:2px solid #1240e0}.bar button{background:#fff;color:#1240e0}
+.bar h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb{display:flex;gap:8px;flex:none}.bar button{padding-inline:14px;position:relative}.bar button.un::after{content:"";position:absolute;top:-4px;right:-4px;width:14px;height:14px;border-radius:50%;background:#ffd23f;border:2px solid #1240e0}.bar button{background:#fff;color:#1240e0}.bar #priv{width:44px;padding:0;display:grid;place-items:center}#priv svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}#priv:not([aria-pressed=true]) .x{display:none}
 .nav{display:flex;align-items:center;margin:14px -10px 4px}
 .nav button{background:none;width:44px;padding:0;font-size:26px;line-height:1}
 .nav h2{font-size:18px;min-width:9.6em;text-align:center}
@@ -41,7 +41,7 @@ header :focus-visible{outline-color:#fff}
 @media(min-width:860px){.sum.has{grid-template-columns:auto minmax(0,1fr);align-items:end}#total{font-size:52px}}
 </style>
 <header><div class="wrap">
-<div class="bar"><h1>Mi patrimonio</h1><div class="hb"><button id="openNote">Abrir</button><button id="saveNote" hidden>Guardar</button></div></div>
+<div class="bar"><h1>Mi patrimonio</h1><div class="hb"><button id="priv" aria-pressed="false" aria-label="Ocultar importes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="x" d="M4 4l16 16"/></svg></button><button id="openNote">Abrir</button><button id="saveNote" hidden>Guardar</button></div></div>
 <div class="nav"><button id="prev" aria-label="Mes anterior">‹</button><h2 id="month" aria-live="polite"></h2><button id="next" aria-label="Mes siguiente">›</button></div>
 <div class="sum" id="sum"><div><p id="total" class="num"></p><p id="delta"></p><p id="year"></p><p id="warn"></p></div>
 <div id="plot" hidden><svg id="svg" role="img" aria-label="Evolución del patrimonio total; los datos están en el historial"></svg><div id="tip" hidden></div></div></div>
@@ -100,6 +100,7 @@ dialog::backdrop{background:#0008}dialog form{padding:18px 16px calc(18px + env(
 <div id="lines" style="display:grid;gap:8px"></div>
 <div class="ops"><button type="button" id="plus" aria-label="Sumar">+</button><button type="button" id="minus" aria-label="Restar">−</button></div>
 <button type="button" class="text" id="addL" style="justify-self:start">Añadir importe en otra divisa</button>
+<div id="pf" hidden style="display:grid;gap:4px"><div class="two"><button type="button" id="pfGo">Calcular desde Portfolio</button><button type="button" id="pfPick">Elegir libro</button></div><p class="hint" id="pfInfo" aria-live="polite"></p><input type="file" id="pfFile" accept=".csv,.txt,text/*" hidden></div>
 <div id="rates" style="display:grid;gap:8px"></div>
 <p id="res" class="num" aria-live="polite"></p>
 <div class="two"><button type="button" id="edNext"></button><button class="main" id="edOk">Guardar</button></div>
@@ -153,32 +154,36 @@ function calc(e){
      -: Bolsa no invertido, sin invertir [no invertido]
      P: Pensión, plan de pensiones [pensión]
    letter for the shorthand (- for none), shown name, other names; tags: pensión (can be left out of the
-   total), no invertido (kroner cash of the account above it), subtotal (adds a sum line to the note) */
+   total), no invertido (kroner cash of the account above it), subtotal (adds a sum line to the note),
+   portfolio: Broker + Broker (value from the Portfolio app's ledger; no brokers = all of them).
+   An optional line "Cotizaciones: https://..." gives the Yahoo proxy used by that app. */
 const DEMO='Cuentas\nC: Cuenta corriente, cuenta\nA: Ahorro\nF: Fondos, fondos de inversión, fondo\nB: Bolsa, acciones\n-: Bolsa no invertido, bolsa sin invertir, no invertido, no invertida, sin invertir [no invertido]\nP: Pensión, plan de pensiones, planes de pensiones, plan de pensión, pensiones [pensión]';
 // text -> {list, rest (the text without the block)} or null
 function parseCfg(text){
   const L=text.replace(/\r/g,'').split('\n'),i=L.findIndex(l=>/^\s*cuentas\s*:?\s*$/.test(fold(l)));if(i<0)return null;
   const list=[];let j=i+1;
-  for(;j<L.length;j++){const m=L[j].trim().match(/^([a-z]|-)\s*:\s*([^\d\[\s][^\[]*?)\s*(?:\[([^\]]*)\])?$/i);if(!m)break;
+  for(;j<L.length;j++){const u=L[j].trim().match(/^cotizaciones\s*:\s*(https?:\/\/\S+)$/i);if(u){list.q=u[1];continue}
+    const m=L[j].trim().match(/^([a-z]|-)\s*:\s*([^\d\[\s][^\[]*?)\s*(?:\[([^\]]*)\])?$/i);if(!m)break;
     const al=m[2].split(',').map(x=>x.trim()).filter(Boolean),tg=(m[3]||'').trim();
     list.push({k:m[1]==='-'?'':m[1].toLowerCase(),al,tg,tags:fold(tg).split(/[,;]/).map(x=>x.trim())})}
   return list.length?{list,rest:[...L.slice(0,i),...L.slice(j)].join('\n')}:null;
 }
-const cfgText=list=>'Cuentas\n'+list.map(x=>(x.k||'-').toUpperCase()+': '+x.al.join(', ')+(x.tg?' ['+x.tg+']':'')).join('\n');
-// PL rows: [id, name, letter, other names, subtotal]; the id comes from the name, so keep names stable
+const cfgText=list=>'Cuentas\n'+list.map(x=>(x.k||'-').toUpperCase()+': '+x.al.join(', ')+(x.tg?' ['+x.tg+']':'')).join('\n')+(list.q?'\nCotizaciones: '+list.q:'');
+// PL rows: [id, name, letter, other names, subtotal, brokers from Portfolio or null]; the id comes from the name, so keep names stable
 function mkAcc(list){
   const PL=[],seen=new Set();let liq=null,liqOf=null,prev=null;
   for(const x of list){
     let id=x.tags.includes('pension')?'pension':x.tags.includes('no invertido')?'liquidez':fold(x.al[0]).replace(/[^a-z0-9]/g,'')||'cuenta';
     while(seen.has(id))id+='_';seen.add(id);
     if(id==='liquidez'&&!liq){liq=id;liqOf=prev}
-    PL.push([id,x.al[0],x.k,x.al,x.tags.includes('subtotal')]);prev=id}
+    const pf=x.tags.find(t=>/^portfolio\b/.test(t));
+    PL.push([id,x.al[0],x.k,x.al,x.tags.includes('subtotal'),pf==null?null:pf.replace(/^portfolio\s*:?/,'').split('+').map(b=>b.trim()).filter(Boolean)]);prev=id}
   const KEYS={},LET={};PL.forEach(([id,,k])=>{if(k&&!KEYS[k]){KEYS[k]=id;LET[id]=k}});
   const al=PL.flatMap(([id,,,a])=>a.map(n=>[fold(n).trim(),id])).filter(x=>x[0]).sort((x,y)=>y[0].length-x[0].length);
   const esc=n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'[\\s\\-:(/]*');
   const re=new RegExp('(?<![a-z0-9])(?:'+al.map(x=>'('+esc(x[0])+'\\)?)').join('|')+')(?![a-z0-9])','g');
   const sk=PL.filter(x=>x[4]&&LET[x[0]]).map(x=>x[2]).sort().join('');
-  return{PL,NAME:Object.fromEntries(PL.map(p=>[p[0],p[1]])),KEYS,LET,ks:Object.keys(KEYS).join(''),re,ix:al.map(x=>x[1]),liq,liqOf,sk};
+  return{PL,NAME:Object.fromEntries(PL.map(p=>[p[0],p[1]])),KEYS,LET,ks:Object.keys(KEYS).join(''),re,ix:al.map(x=>x[1]),liq,liqOf,sk,q:list.q||''};
 }
 let A,PL,NAME;const setAcc=a=>{A=a;PL=a.PL;NAME=a.NAME};setAcc(mkAcc(parseCfg(DEMO).list));
 const SYM={'€':'EUR','$':'USD','£':'GBP','¥':'JPY',euro:'EUR',euros:'EUR',eur:'EUR',dolar:'USD',dolares:'USD',libra:'GBP',libras:'GBP'};
@@ -283,7 +288,10 @@ function parseNote(text,def,today=new Date(),a=A){
 const $=i=>document.getElementById(i),PWA=!!document.querySelector('link[rel=manifest]'),KEY='patrimonio-v1';
 const el=(t,o={},...k)=>{const e=document.createElement(t);for(const a in o)a in e?e[a]=o[a]:e.setAttribute(a,o[a]);e.append(...k);return e};
 const nf=(n,d=2)=>n.toLocaleString('es-ES',{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:'always'});
-const eur=(n,d=2)=>nf(n,d)+'\u00a0€',sgn=(n,d=2)=>(n>0?'+':n<0?'−':'')+nf(Math.abs(n),d),cls=n=>n>0?'up':n<0?'down':'';
+// private mode (as in Portfolio): amounts become ••• on this device until shown again; percentages stay
+let PRIV=false;try{PRIV=localStorage.getItem('patrimonio-v1-privado')==='1'}catch{}
+const eur=(n,d=2)=>(PRIV?'•••':nf(n,d))+'\u00a0€',sgn=(n,d=2)=>(n>0?'+':n<0?'−':'')+nf(Math.abs(n),d),cls=n=>n>0?'up':n<0?'down':'';
+const sgm=(n,d=2)=>PRIV?'•••':sgn(n,d);
 const now=()=>Date.now(),cap=s=>s[0].toUpperCase()+s.slice(1),nowId=()=>{const d=new Date();return mid(d.getFullYear(),d.getMonth()+1)};
 const shift=(id,k)=>{const[y,m]=id.split('-').map(Number),d=new Date(y,m-1+k,1);return mid(d.getFullYear(),d.getMonth()+1)};
 /* S.m[month] = {v:{place:{t,l:[{e,c}]}}, r:{USD:{t,x}}}; newest t wins, entry by entry */
@@ -351,17 +359,17 @@ async function fillRates(list){
 
 /* ---- main view ---- */
 function render(){
-  const s=stat(cur),has=any(cur);$('demo').hidden=!!CFG;
+  const s=stat(cur),has=any(cur);$('priv').setAttribute('aria-pressed',PRIV);$('priv').setAttribute('aria-label',PRIV?'Mostrar importes':'Ocultar importes');$('demo').hidden=!!CFG;
   $('month').textContent=cap(mName(cur));$('next').disabled=cur>=nowId();
   $('total').textContent=eur(s.t);
   $('delta').textContent=$('year').textContent=$('warn').textContent='';
   if(!has)$('delta').textContent='Sin saldos anotados este mes';
-  else if(s.ok&&s.pr){const q=stat(s.pr);if(q.ok){const x=diff(s.t,q.t);$('delta').textContent=`${x.d>0?'▲ ':x.d<0?'▼ ':''}${sgn(x.d)} €${x.p===null?'':` (${sgn(x.p)} %)`} desde ${mName(s.pr)}`}}
+  else if(s.ok&&s.pr){const q=stat(s.pr);if(q.ok){const x=diff(s.t,q.t);$('delta').textContent=`${x.d>0?'▲ ':x.d<0?'▼ ':''}${sgm(x.d)} €${x.p===null?'':` (${sgn(x.p)} %)`} desde ${mName(s.pr)}`}}
   if(has&&s.gap.length)$('warn').textContent=`Total parcial. Falta anotar: ${s.gap.join(', ')}.`;
   if(s.miss.length)$('warn').textContent+=` Falta el cambio de ${s.miss.join(', ')}: esos importes no están sumados.`;
   const good=ids().map(stat).filter(x=>x.ok),y=cur.slice(0,4);
   if(has&&s.ok){const b=good.filter(x=>x.id<y+'-01').at(-1)||good.find(x=>x.id.startsWith(y));
-    if(b&&b.id<cur&&b.id!==s.pr){const x=diff(s.t,b.t);$('year').textContent=`${sgn(x.d)} €${x.p===null?'':` (${sgn(x.p)} %)`} desde ${mName(b.id)}`}}
+    if(b&&b.id<cur&&b.id!==s.pr){const x=diff(s.t,b.t);$('year').textContent=`${sgm(x.d)} €${x.p===null?'':` (${sgn(x.p)} %)`} desde ${mName(b.id)}`}}
   const sum=used().reduce((a,p)=>a+Math.max(0,val(cur,p)?.t||0),0);
   $('list').replaceChildren(...PL.map(([p,n])=>{
     const v=val(cur,p),q=s.pr&&val(s.pr,p),off=p==='pension'&&!S.cfg.pens,l=lines(cur,p);
@@ -369,8 +377,8 @@ function render(){
     const note=!v?'Tocar para anotar':v.miss.length?'Falta el cambio de '+v.miss.join(', '):plain?'':l.map(x=>x.e.replace(/-/g,'−')+(x.c==='EUR'?'':' '+x.c)).join(' + ');
     const d=v&&q&&!v.miss.length&&!q.miss.length?diff(v.t,q.t):null;
     const pc=v&&sum>0&&!off?Math.max(0,v.t/sum*100):0;
-    const b=el('button',{className:'row'+(off?' off':''),id:'p-'+p,onclick:()=>edit(p)},el('b',{},n),el('span',{className:'num'},v?(v.miss.length&&!v.t?'?':eur(v.t)):'–'),
-      el('small',{},note||(off?'No suma en el total':nf(pc,0)+' % del total')),el('small',{className:d?cls(d.d):''},d?sgn(d.d)+' €'+(d.p===null?'':` (${sgn(d.p,1)} %)`):''));
+    const b=el('button',{className:'row'+(off?' off':''),id:'p-'+p,onclick:()=>PRIV?toast('Muestra los importes para editar'):edit(p)},el('b',{},n),el('span',{className:'num'},v?(v.miss.length&&!v.t?'?':eur(v.t)):'–'),
+      el('small',{},note||(off?'No suma en el total':nf(pc,0)+' % del total')),el('small',{className:d?cls(d.d):''},d?sgm(d.d)+' €'+(d.p===null?'':` (${sgn(d.p,1)} %)`):''));
     if(pc){const i=el('i');i.style.width=Math.max(1,pc)+'%';b.append(i)}
     const li=el('li',{},b);
     if(p==='pension')li.append(el('label',{className:'sw'},el('input',{type:'checkbox',id:'pens',role:'switch',checked:S.cfg.pens,onchange:e=>{S.cfg={pens:e.target.checked,t:now()};save('cfg');$('pens').focus()}}),'Contar '+(n.toLowerCase()==='pensión'?'la pensión':n)+' en el total'));
@@ -380,7 +388,7 @@ function render(){
   $('rows').replaceChildren(...all.map(stat).reverse().map(x=>{const q=x.ok&&x.pr?stat(x.pr):null,d=q?.ok?diff(x.t,q.t):null;
     const[Y,m]=x.id.split('-');
     return el('tr',{className:x.id===cur?'on':''},el('td',{},el('button',{onclick:()=>{cur=x.id;render();scrollTo({top:0})}},cap(MES[m-1].slice(0,3))+' '+Y)),
-      el('td',{},eur(x.t,0)+(x.ok?'':' *')),el('td',{className:d?cls(d.d):''},d?sgn(d.d,0)+' €':'–'),el('td',{className:d?cls(d.d):''},d&&d.p!==null?sgn(d.p,1):'–'))}));
+      el('td',{},eur(x.t,0)+(x.ok?'':' *')),el('td',{className:d?cls(d.d):''},d?sgm(d.d,0)+' €':'–'),el('td',{className:d?cls(d.d):''},d&&d.p!==null?sgn(d.p,1):'–'))}));
   if(all.map(stat).some(x=>!x.ok))$('rows').append(el('tr',{},el('td',{colSpan:4,style:'white-space:normal;padding:8px 0;font-size:14px'},'* Total parcial: falta algún saldo o cambio.')));
   pts=good;$('plot').hidden=good.length<2;$('sum').classList.toggle('has',good.length>1);draw();
 }
@@ -395,7 +403,7 @@ function draw(){
   const k=id=>{const[y,m]=id.split('-');return y*12+ +m},a=k(pts[0].id),z=k(pts.at(-1).id);
   const X=id=>8+(k(id)-a)/(z-a)*(W-16),Y=t=>160-(t-lo)/(hi-lo)*134;
   xy=pts.map(p=>[X(p.id),Y(p.t),p]);g.replaceChildren();
-  for(let t=lo;t<=hi+st/2;t+=st){g.append(sv('line',{x1:0,x2:W,y1:Y(t),y2:Y(t),stroke:'#ffffff40'}),sv('text',{x:0,y:Y(t)-5,fill:'#ffffffd0','font-size':13},nf(t,st<1?2:0)))}
+  for(let t=lo;t<=hi+st/2;t+=st){g.append(sv('line',{x1:0,x2:W,y1:Y(t),y2:Y(t),stroke:'#ffffff40'}),sv('text',{x:0,y:Y(t)-5,fill:'#ffffffd0','font-size':13},PRIV?'':nf(t,st<1?2:0)))}
   const sh=id=>{const[y,m]=id.split('-');return MES[m-1].slice(0,3)+' '+y};
   g.append(sv('polyline',{points:xy.map(p=>p[0]+','+p[1]).join(' '),fill:'none',stroke:'#fff','stroke-width':2.5,'stroke-linejoin':'round'}));
   xy.forEach(([x,y,p])=>{if(p.id===cur||p===pts.at(-1))g.append(sv('circle',{cx:x,cy:y,r:5,fill:'#fff',stroke:'var(--band)','stroke-width':2}))});
@@ -422,6 +430,7 @@ function edit(p,d){
   const s=stat(cur),q=s.pr&&val(s.pr,p);
   $('edT').textContent=NAME[p];$('edP').textContent=cap(mName(cur))+(q?`. En ${mName(s.pr)}: ${eur(q.t)}`:'');
   const i=PL.findIndex(x=>x[0]===p),n=PL[i+1];$('edNext').hidden=!n;if(n)$('edNext').textContent='Siguiente: '+n[1];
+  const pf=PL.find(x=>x[0]===p)?.[5];$('pf').hidden=!pf;$('pfInfo').textContent=pf?pfSource()[1]:'';
   at=D.l.length-1;drawL();if(!$('ed').open)$('ed').showModal();const f=$('e'+at);f.focus();f.setSelectionRange(f.value.length,f.value.length);
 }
 function drawL(){
@@ -462,6 +471,62 @@ $('addL').onclick=()=>{D.l.push({e:'',c:CU.find(c=>!D.l.some(x=>x.c===c))||'EUR'
 $('edF').onsubmit=e=>{e.preventDefault();if(commit())$('ed').close()};
 $('edNext').onclick=()=>{const i=PL.findIndex(x=>x[0]===D.p);if(commit())edit(PL[i+1][0])};
 $('edX').onclick=()=>$('ed').close();$('ed').onclose=()=>D=null;
+
+/* ---- value from the Portfolio app: shares held at the end of the month x closing price, in euros ----
+   The operations come from Portfolio's own data when it shares this device's storage (same site, browser),
+   otherwise from its ledger CSV picked in iCloud, kept here until another one is picked. */
+const LIB=KEY+'-libro',MINOR={GBp:['GBP',100],GBX:['GBP',100],ZAc:['ZAR',100],ILA:['ILS',100]};
+const isoDay=s=>{let m=s.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+pad(m[2])+'-'+pad(m[3]);
+  m=s.trim().match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})/);return m?m[3]+'-'+pad(m[2])+'-'+pad(m[1]):null};
+function readLedger(text){ // CSV of Portfolio -> [{buy,k,n,d,b}]
+  const L=text.replace(/^\uFEFF/,'').replace(/\r/g,'').split('\n').filter(l=>l.trim()&&!l.trim().startsWith('#'));
+  if(!L.length)throw new Error('El libro está vacío.');
+  const sep=[';','\t',','].map(c=>[c,L[0].split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const row=l=>{const r=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];
+    if(q){if(ch==='"'&&l[i+1]==='"'){c+='"';i++}else if(ch==='"')q=false;else c+=ch}else if(ch==='"')q=true;else if(ch===sep){r.push(c.trim());c=''}else c+=ch}
+    r.push(c.trim());return r};
+  const H=row(L[0]).map(fold),col=n=>H.findIndex(h=>n.includes(h));
+  const ix={t:col(['tipo','type','operacion']),k:col(['ticker','simbolo','symbol','valor']),n:col(['acciones','shares','cantidad','antal','nº acciones','n acciones']),d:col(['fecha','date','dato']),b:col(['broker','cuenta','depot'])};
+  if(Object.values(ix).some(i=>i<0))throw new Error('No parece el libro de Portfolio: faltan columnas.');
+  return L.slice(1).map(row).map(r=>{const t=fold(r[ix.t]||''),buy=/^(compra|buy|k[oø]bt?|c)$/.test(t);
+    return(buy||/^(venta|sell|solgt|salg|v)$/.test(t))&&{buy,k:(r[ix.k]||'').trim().toUpperCase(),n:num(r[ix.n]||''),d:isoDay(r[ix.d]||''),b:fold(r[ix.b]||'').trim()}}).filter(x=>x&&x.k&&x.n>0&&x.d)}
+const pmGet=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}};
+function pfSource(){ // [operations, where they come from]
+  const l=pmGet('pm.lots.v1');
+  if(Array.isArray(l)&&l.length)return[l.map(x=>({buy:x.type!=='sell',k:String(x.ticker||'').toUpperCase(),n:+x.shares,d:x.date,b:fold(x.broker||'').trim()})),'Con los datos de Portfolio de este dispositivo.'];
+  const f=pmGet(LIB);if(f?.x)try{return[readLedger(f.x),`Con el libro ${f.n||''} elegido el ${new Date(f.t).toLocaleDateString('es-ES',{day:'numeric',month:'long'})}. Si has añadido operaciones, elige el libro otra vez.`]}catch{}
+  return[null,'Elige el libro de operaciones de Portfolio (CSV) en iCloud Drive.']}
+async function closeAt(q,sym,end){ // last close on or before the day end
+  const e=Date.parse(end+'T00:00:00Z')/1000,r=await fetch(`${q}/v8/finance/chart/${encodeURIComponent(sym)}?period1=${e-16*86400}&period2=${e+2*86400}&interval=1d`,{cache:'no-store'});
+  const j=r.ok?await r.json():null,x=j?.chart?.result?.[0];if(!x)throw new Error('No hay cotización de '+sym+'.');
+  const off=x.meta.gmtoffset||0,c=x.indicators?.quote?.[0]?.close||[];let best=null;
+  (x.timestamp||[]).forEach((t,i)=>{const d=new Date((t+off)*1000).toISOString().slice(0,10);if(Number.isFinite(c[i])&&d<=end)best=[c[i],d]});
+  if(!best)throw new Error('No hay cotización de '+sym+' a '+end+'.');
+  const[cu,dv]=MINOR[x.meta.currency]||[String(x.meta.currency||'EUR').toUpperCase(),1];return{p:best[0]/dv,c:cu,d:best[1]}}
+async function pfValue(p,ops){
+  const brk=(PL.find(x=>x[0]===p)?.[5]||[]).map(b=>fold(b)),[y,m]=cur.split('-').map(Number),t=new Date();
+  const end=new Date(y,m,0)<t?mid(y,m)+'-'+pad(new Date(y,m,0).getDate()):mid(t.getFullYear(),t.getMonth()+1)+'-'+pad(t.getDate());
+  const h=new Map();for(const o of ops)if(o.d<=end&&(!brk.length||brk.includes(o.b)))h.set(o.k,(h.get(o.k)||0)+(o.buy?o.n:-o.n));
+  const hold=[...h].filter(x=>x[1]>1e-9);if(!hold.length)return{t:0,n:0,end};
+  const q=(A.q||pmGet('pm.settings.v1')?.proxyUrl||'').replace(/\/+$/,'');
+  if(!q)throw new Error('Falta la dirección del proxy de cotizaciones: añade «Cotizaciones: https://…» a tu lista de cuentas.');
+  const px=await Promise.all(hold.map(async([k,n])=>({n,...await closeAt(q,k,end)}))),fx={EUR:1};
+  for(const c of new Set(px.map(x=>x.c)))fx[c]??=(await closeAt(q,'EUR'+c+'=X',end)).p;
+  return{t:px.reduce((a,x)=>a+x.n*x.p/fx[x.c],0),n:px.length,end,d:px.map(x=>x.d).sort().at(-1)}}
+async function pfRun(ops,src){
+  const d=D;if(!d)return;if(!ops){$('pfFile').click();return}
+  $('pfGo').disabled=true;$('pfInfo').textContent='Calculando…';
+  try{const v=await pfValue(d.p,ops);if(D!==d)return;
+    D.l=[{e:String(Math.round(v.t*100)/100).replace('.',','),c:'EUR'}];at=0;drawL();
+    $('pfInfo').textContent=v.n?`${v.n} ${v.n>1?'valores':'valor'} con el cierre del ${new Date(v.d+'T12:00').toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}. ${src}`:`No había acciones a ${v.end}. ${src}`}
+  catch(e){if(D===d)$('pfInfo').textContent=(e.message||'No se ha podido calcular')+' '+(navigator.onLine?'':'Necesitas conexión.')}
+  finally{$('pfGo').disabled=false}}
+$('pfGo').onclick=()=>{const[o,s]=pfSource();pfRun(o,s)};
+$('pfPick').onclick=()=>$('pfFile').click();
+$('pfFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const x=await readText(f),o=readLedger(x);try{localStorage.setItem(LIB,JSON.stringify({t:now(),n:f.name,x}))}catch{}pfRun(o,`Con el libro ${f.name}.`)}
+  catch(err){$('pfInfo').textContent=err.message}};
+$('priv').onclick=()=>{PRIV=!PRIV;try{localStorage.setItem('patrimonio-v1-privado',PRIV?'1':'0')}catch{}render()};
 
 /* ---- note ----
    B is what the note held the last time this device opened or saved it. Comparing note, device and B
