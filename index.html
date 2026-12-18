@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Mi patrimonio</title>
-<meta name="claude:search" content="Registro mensual de patrimonio en español: se anota a fin de mes el saldo de siete cuentas, con sumas y restas y en varias divisas, y calcula el total en euros y la variación. Franja azul cobalto con el total y una línea de evolución, lista de cuentas e historial. También llamado control de ahorro, net worth tracker.">
+<meta name="claude:search" content="Registro mensual de patrimonio en español: se anota a fin de mes el saldo de cada cuenta, con sumas y restas y en varias divisas, y calcula el total en euros y la variación. Franja azul cobalto con el total y una línea de evolución, lista de cuentas e historial. También llamado control de ahorro, net worth tracker.">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Patrimonio"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#1240e0"><meta name="robots" content="noindex">
 <style>:root{--top:env(safe-area-inset-top,0px)}</style>
@@ -70,7 +70,7 @@ td button{background:none;padding:8px 0;color:var(--key);white-space:nowrap}tr.o
 @media(max-width:420px){table{font-size:14px}}
 </style>
 <main class="wrap">
-<section><h2>Cuentas</h2><ul id="list"></ul>
+<section><h2>Cuentas</h2><p id="demo" class="hint" hidden>Son cuentas de ejemplo. Usa «Abrir» y elige el archivo de iCloud con tu lista de cuentas.</p><ul id="list"></ul>
 <div class="acts"><button id="copyPrev">Copiar lo que falta del mes anterior</button><button id="wipe">Borrar este mes</button></div></section>
 <section><h2>Historial</h2><p id="none">Aún no hay meses. Toca una cuenta para anotar su saldo, o usa «Abrir» para cargar los de tu nota.</p>
 <table id="hist" hidden><thead><tr><th>Mes</th><th>Total</th><th>Variación</th><th>%</th></tr></thead><tbody id="rows"></tbody></table>
@@ -105,9 +105,9 @@ dialog::backdrop{background:#0008}dialog form{padding:18px 16px calc(18px + env(
 <div class="two"><button type="button" id="edNext"></button><button class="main" id="edOk">Guardar</button></div>
 </form></dialog>
 <dialog id="im" aria-labelledby="imT"><form id="imF">
-<div class="top"><div><h2 id="imT">Abrir nota</h2><p>Elige el archivo guardado en iCloud Drive o pega el texto de la app Notas.</p></div><button type="button" id="imX" aria-label="Cerrar">×</button></div>
+<div class="top"><div><h2 id="imT">Abrir nota</h2><p>Elige el archivo guardado en iCloud Drive (la nota o tu lista de cuentas) o pega el texto de la app Notas.</p></div><button type="button" id="imX" aria-label="Cerrar">×</button></div>
 <label class="lab" for="txt">Texto de la nota</label>
-<textarea id="txt" placeholder="Noviembre 2026&#10;Cuenta corriente: 1200 + 350&#10;Tarjeta: 500 USD&#10;Bolsa no invertido: 80"></textarea>
+<textarea id="txt" placeholder="Noviembre 2026&#10;Cuenta corriente: 1200 + 350&#10;Ahorro: 500 USD&#10;Bolsa no invertido: 80"></textarea>
 <div class="two"><button type="button" id="pickB">Elegir de iCloud</button><button type="button" id="pasteB" hidden>Pegar</button></div>
 <input type="file" id="file" accept=".txt,.md,.csv,.tsv,text/*" hidden>
 <div id="pv"></div>
@@ -123,10 +123,8 @@ dialog::backdrop{background:#0008}dialog form{padding:18px 16px calc(18px + env(
 
 <script>
 //LOGIC
-const PL=[['cuenta','Cuenta corriente','cuenta|cuenta'],['fondos','Fondos','fondos de inversion|fondos|fondo'],['ahorro','Ahorro','ahorro'],['tarjeta','Tarjeta','tarjeta'],['bolsa','Bolsa','bolsa|acciones'],['liquidez','Bolsa no invertido','bolsa\\s*[-:(/]?\\s*(?:no invertid[oa]|sin invertir)\\)?|no invertid[oa]|sin invertir'],['pension','Pensión','(?:plan(?:es)? de )?pension(?:es)?']];
 const CU=['EUR','USD','GBP','CHF','SEK','NOK','DKK','PLN','JPY','CAD','AUD'];
 const MES=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
-const NAME=Object.fromEntries(PL.map(p=>[p[0],p[1]]));
 const pad=n=>String(n).padStart(2,'0'),mid=(y,m)=>y+'-'+pad(m);
 const mName=id=>{const[y,m]=id.split('-');return MES[m-1]+' '+y};
 // same length as the input, so indexes found in the folded text are valid in the original
@@ -148,6 +146,41 @@ function calc(e){
   while(re.lastIndex<e.length){const m=re.exec(e);if(!m||(!first&&!m[1]))return NaN;const n=num(m[2]);if(isNaN(n))return NaN;t+=m[1]==='-'?-n:n;first=false}
   return Math.round(t*1e6)/1e6;
 }
+/* Accounts are not in the code: they come from a private list kept with the note in iCloud, a block like
+     Cuentas
+     C: Cuenta corriente, cuenta [subtotal]
+     B: Bolsa, acciones
+     -: Bolsa no invertido, sin invertir [no invertido]
+     P: Pensión, plan de pensiones [pensión]
+   letter for the shorthand (- for none), shown name, other names; tags: pensión (can be left out of the
+   total), no invertido (kroner cash of the account above it), subtotal (adds a sum line to the note) */
+const DEMO='Cuentas\nC: Cuenta corriente, cuenta\nA: Ahorro\nF: Fondos, fondos de inversión, fondo\nB: Bolsa, acciones\n-: Bolsa no invertido, bolsa sin invertir, no invertido, no invertida, sin invertir [no invertido]\nP: Pensión, plan de pensiones, planes de pensiones, plan de pensión, pensiones [pensión]';
+// text -> {list, rest (the text without the block)} or null
+function parseCfg(text){
+  const L=text.replace(/\r/g,'').split('\n'),i=L.findIndex(l=>/^\s*cuentas\s*:?\s*$/.test(fold(l)));if(i<0)return null;
+  const list=[];let j=i+1;
+  for(;j<L.length;j++){const m=L[j].trim().match(/^([a-z]|-)\s*:\s*([^\d\[\s][^\[]*?)\s*(?:\[([^\]]*)\])?$/i);if(!m)break;
+    const al=m[2].split(',').map(x=>x.trim()).filter(Boolean),tg=(m[3]||'').trim();
+    list.push({k:m[1]==='-'?'':m[1].toLowerCase(),al,tg,tags:fold(tg).split(/[,;]/).map(x=>x.trim())})}
+  return list.length?{list,rest:[...L.slice(0,i),...L.slice(j)].join('\n')}:null;
+}
+const cfgText=list=>'Cuentas\n'+list.map(x=>(x.k||'-').toUpperCase()+': '+x.al.join(', ')+(x.tg?' ['+x.tg+']':'')).join('\n');
+// PL rows: [id, name, letter, other names, subtotal]; the id comes from the name, so keep names stable
+function mkAcc(list){
+  const PL=[],seen=new Set();let liq=null,liqOf=null,prev=null;
+  for(const x of list){
+    let id=x.tags.includes('pension')?'pension':x.tags.includes('no invertido')?'liquidez':fold(x.al[0]).replace(/[^a-z0-9]/g,'')||'cuenta';
+    while(seen.has(id))id+='_';seen.add(id);
+    if(id==='liquidez'&&!liq){liq=id;liqOf=prev}
+    PL.push([id,x.al[0],x.k,x.al,x.tags.includes('subtotal')]);prev=id}
+  const KEYS={},LET={};PL.forEach(([id,,k])=>{if(k&&!KEYS[k]){KEYS[k]=id;LET[id]=k}});
+  const al=PL.flatMap(([id,,,a])=>a.map(n=>[fold(n).trim(),id])).filter(x=>x[0]).sort((x,y)=>y[0].length-x[0].length);
+  const esc=n=>n.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/\s+/g,'[\\s\\-:(/]*');
+  const re=new RegExp('(?<![a-z0-9])(?:'+al.map(x=>'('+esc(x[0])+'\\)?)').join('|')+')(?![a-z0-9])','g');
+  const sk=PL.filter(x=>x[4]&&LET[x[0]]).map(x=>x[2]).sort().join('');
+  return{PL,NAME:Object.fromEntries(PL.map(p=>[p[0],p[1]])),KEYS,LET,ks:Object.keys(KEYS).join(''),re,ix:al.map(x=>x[1]),liq,liqOf,sk};
+}
+let A,PL,NAME;const setAcc=a=>{A=a;PL=a.PL;NAME=a.NAME};setAcc(mkAcc(parseCfg(DEMO).list));
 const SYM={'€':'EUR','$':'USD','£':'GBP','¥':'JPY',euro:'EUR',euros:'EUR',eur:'EUR',dolar:'USD',dolares:'USD',libra:'GBP',libras:'GBP'};
 CU.forEach(c=>SYM[c.toLowerCase()]=c);
 // free text with amounts -> [{e,c}] grouped by currency, or null when nothing can be read
@@ -175,13 +208,11 @@ function amounts(s){
   const g=new Map();T.forEach(t=>g.set(t.c,(g.get(t.c)||'')+(t.s==='-'?'-':g.has(t.c)?'+':'')+t.x));
   return[...g].map(([c,e])=>({e,c}));
 }
-const PRE=new RegExp('(?<![a-z0-9])(?:'+[5,0,1,2,3,4,6].map(i=>'('+PL[i][2]+')').join('|')+')(?![a-z0-9])','g'),PORD=[5,0,1,2,3,4,6];
-const places=f=>[...f.matchAll(PRE)].map(m=>({p:PL[PORD[m.slice(1,8).findIndex(x=>x!==undefined)]][0],a:m.index,b:m.index+m[0].length}));
+const places=(f,a)=>[...f.matchAll(a.re)].map(m=>({p:a.ix[m.slice(1).findIndex(x=>x!==undefined)],a:m.index,b:m.index+m[0].length}));
 const MRE='(ene(?:ro)?|jan(?:uary)?|feb(?:rero|ruary)?|mar(?:zo|ch)?|abr(?:il)?|apr(?:il)?|may(?:o)?|jun(?:io|e)?|jul(?:io|y)?|ago(?:sto)?|aug(?:ust)?|sep(?:t|tiembre|tember)?|set(?:iembre)?|oct(?:ubre|ober)?|nov(?:iembre|ember)?|dic(?:iembre)?|dec(?:ember)?)';
 const mNum=s=>({set:9,jan:1,apr:4,aug:8,dec:12})[s.slice(0,3)]||MES.findIndex(x=>x.startsWith(s.slice(0,3)))+1;
 const yr=y=>+y<100?2000+ +y:+y;
-// own shorthand: K, F, D, B, R, P; "(a+b)/7,433" is Danish kroner at that rate; a kroner part of B is uninvested cash; "x0" leaves the amount out
-const KEYS={k:'cuenta',f:'fondos',d:'ahorro',b:'bolsa',r:'tarjeta',p:'pension'};
+// own shorthand: one letter per account (see the list); "(a+b)/7,433" is Danish kroner at that rate; "x0" leaves the amount out
 function formula(s){
   s=s.split('=')[0].replace(/\s/g,'').replace(/[−–—]/g,'-').replace(/[×*]/g,'x').toLowerCase();
   let zero=false,rate=null;if(/x0$/.test(s)){zero=true;s=s.slice(0,-2)}
@@ -195,7 +226,7 @@ function formula(s){
   const l=Object.entries(g).map(([c,e])=>({e,c}));return l.length?{l,rate,zero}:null;
 }
 // text of a note -> {months:{id:{v:{place:[{e,c}]},r:{USD:1.08}}}, bad:[lines]}
-function parseNote(text,def,today=new Date()){
+function parseNote(text,def,today=new Date(),a=A){
   const months={},bad=[],chk={};let full=false;let pens=null,cur=null,ctx=null,yOnly=null,place=null,open=false,table=null;
   const M=id=>months[id]??={v:{},r:{}};
   const setM=(y,m)=>{ctx=[y,m];cur=mid(y,m);if(months[cur])months[cur].v={};place=null;table=table};
@@ -218,17 +249,17 @@ function parseNote(text,def,today=new Date()){
     if(m=f.match(/^cambio.*?1\s*(?:eur|€)\s*=\s*([\d.,]+)\s*([a-z]{3})/)){const x=+m[1].replace(',','.'),c=SYM[m[2]];if(c&&x>0){M(cur||def).r[c]=x;continue}}
     if(m=f.match(/^[^\da-z]*(20\d\d)[^\da-z]*$/)){yOnly=+m[1];ctx=null;place=null;continue}
     const sep=line.includes('\t')?'\t':line.includes(';')?';':line.includes('|')?'|':null;
-    const ps0=places(f);
-    if(ps0.length>2&&sep&&!/\d/.test(line)){table={sep,cols:line.split(sep).map(c=>places(fold(c))[0]?.p)};continue}
+    const ps0=places(f,a);
+    if(ps0.length>2&&sep&&!/\d/.test(line)){table={sep,cols:line.split(sep).map(c=>places(fold(c),a)[0]?.p)};continue}
     if(/^[\s|:;-]+$/.test(line))continue;
-    if(m=f.match(/^([kfdbrp](?:\s*\+\s*[kfdbrp])+)\s*=\s*([\d.,]+)/)){const k=m[1].replace(/[^a-z]/g,'');if(k.length>3)chk[cur||def]=num(m[2]);continue}
-    if(m=f.match(/^([kfdbrp])\s*=\s*(.+)$/)){const x=formula(m[2]),p=KEYS[m[1]];
-      if(x){if(p==='bolsa'){const q=x.l.filter(y=>y.c!=='EUR');x.l=x.l.filter(y=>y.c==='EUR');if(q.length)put('liquidez',q)}if(x.l.length)put(p,x.l);if(x.rate)M(cur||def).r.DKK=x.rate;if(p==='pension')pens=!x.zero;place=null}else bad.push(line);continue}
+    if(m=f.match(new RegExp('^(['+a.ks+'](?:\\s*\\+\\s*['+a.ks+'])+)\\s*=\\s*([\\d.,]+)'))){const k=m[1].replace(/[^a-z]/g,'');if(k.length>3&&[...k].sort().join('')!==a.sk)chk[cur||def]=num(m[2]);continue}
+    if(m=f.match(new RegExp('^(['+a.ks+'])\\s*=\\s*(.+)$'))){const x=formula(m[2]),p=a.KEYS[m[1]];
+      if(x){if(p===a.liqOf){const q=x.l.filter(y=>y.c!=='EUR');x.l=x.l.filter(y=>y.c==='EUR');if(q.length)put(a.liq,q)}if(x.l.length)put(p,x.l);if(x.rate)M(cur||def).r.DKK=x.rate;if(p==='pension')pens=!x.zero;place=null}else bad.push(line);continue}
     const d=date(f);
     if(d){setM(d[0],d[1]);const a=d[2].index,b=a+d[2][0].length;
-      if(table&&line.includes(table.sep)){line.split(table.sep).forEach((c,i)=>{const p=table.cols[i];if(!p||!c.trim())return;const l=amounts(c);l?put(p,l):bad.push(NAME[p]+': '+c.trim())});continue}
+      if(table&&line.includes(table.sep)){line.split(table.sep).forEach((c,i)=>{const p=table.cols[i];if(!p||!c.trim())return;const l=amounts(c);l?put(p,l):bad.push(a.NAME[p]+': '+c.trim())});continue}
       line=line.slice(0,a)+' '.repeat(b-a)+line.slice(b);f=fold(line)}
-    const ps=places(f);
+    const ps=places(f,a);
     const tot=f.search(/(?<![a-z])(?:total|suma|patrimonio|variacion|diferencia)(?![a-z])/);
     if(ps.length){
       ps.forEach((h,i)=>{let end=ps[i+1]?.a??line.length;if(tot>=h.b&&tot<end)end=tot;
@@ -259,6 +290,8 @@ const shift=(id,k)=>{const[y,m]=id.split('-').map(Number),d=new Date(y,m-1+k,1);
 let S={m:{},cfg:{pens:true,t:0}},cur=new Date().getDate()>=20?nowId():shift(nowId(),-1),db=null,ready=false;
 try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.m)S=j}catch{}
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch{return false}};
+// the list of accounts lives only on the device and in the note, never in the repository
+let CFG=null;try{CFG=localStorage.getItem(KEY+'-cuentas');const c=CFG&&parseCfg(CFG);if(c)setAcc(mkAcc(c.list));else CFG=null}catch{}
 const M=id=>S.m[id]??={v:{},r:{}};
 const lines=(id,p)=>S.m[id]?.v[p]?.l||[];
 const raw=(id,c)=>S.m[id]?.r[c]?.x||null,rate=(id,c)=>c==='EUR'?1:raw(id,c)||(c==='DKK'?raw(Object.keys(S.m).filter(k=>k<id&&raw(k,c)).sort().at(-1),c):null);
@@ -318,7 +351,7 @@ async function fillRates(list){
 
 /* ---- main view ---- */
 function render(){
-  const s=stat(cur),has=any(cur);
+  const s=stat(cur),has=any(cur);$('demo').hidden=!!CFG;
   $('month').textContent=cap(mName(cur));$('next').disabled=cur>=nowId();
   $('total').textContent=eur(s.t);
   $('delta').textContent=$('year').textContent=$('warn').textContent='';
@@ -340,7 +373,7 @@ function render(){
       el('small',{},note||(off?'No suma en el total':nf(pc,0)+' % del total')),el('small',{className:d?cls(d.d):''},d?sgn(d.d)+' €'+(d.p===null?'':` (${sgn(d.p,1)} %)`):''));
     if(pc){const i=el('i');i.style.width=Math.max(1,pc)+'%';b.append(i)}
     const li=el('li',{},b);
-    if(p==='pension')li.append(el('label',{className:'sw'},el('input',{type:'checkbox',id:'pens',role:'switch',checked:S.cfg.pens,onchange:e=>{S.cfg={pens:e.target.checked,t:now()};save('cfg');$('pens').focus()}}),'Contar la pensión en el total'));
+    if(p==='pension')li.append(el('label',{className:'sw'},el('input',{type:'checkbox',id:'pens',role:'switch',checked:S.cfg.pens,onchange:e=>{S.cfg={pens:e.target.checked,t:now()};save('cfg');$('pens').focus()}}),'Contar '+(n.toLowerCase()==='pensión'?'la pensión':n)+' en el total'));
     return li}));
   $('copyPrev').hidden=!(s.pr&&PL.some(([p])=>!lines(cur,p).length&&lines(s.pr,p).length));$('wipe').hidden=!has;
   const all=ids();$('none').hidden=all.length>0;$('hist').hidden=$('saveNote').hidden=!all.length;noteState();
@@ -438,32 +471,32 @@ const keepB=()=>{try{localStorage.setItem(KEY+'-nota',JSON.stringify(B))}catch{}
 const group=l=>{const g={};for(const x of l){const e=x.e.replace(/\s/g,'');g[x.c]=(g[x.c]||'')+(g[x.c]&&e[0]!=='-'?'+':'')+e}return g};
 const canon=(l,rt)=>{const g=group(l||[]);return Object.keys(g).sort().map(c=>g[c]+' '+c+(c==='EUR'?'':'@'+(rt(c)||''))).join('|')};
 const here=(id,p)=>canon(lines(id,p),c=>rate(id,c));
-const snap=()=>({t:now(),pens:S.cfg.pens,m:Object.fromEntries(ids().map(id=>[id,Object.fromEntries(PL.map(([p])=>[p,here(id,p)]).filter(x=>x[1]))]))});
+const snap=()=>({t:now(),pens:S.cfg.pens,acc:CFG||'',m:Object.fromEntries(ids().map(id=>[id,Object.fromEntries(PL.map(([p])=>[p,here(id,p)]).filter(x=>x[1]))]))});
 const unsaved=()=>{if(!B)return ids().length>0;const a=snap(),k=new Set([...Object.keys(a.m),...Object.keys(B.m)]);
-  return a.pens!==B.pens||[...k].some(id=>PL.some(([p])=>(a.m[id]?.[p]||'')!==(B.m[id]?.[p]||'')))};
+  return a.pens!==B.pens||a.acc!==(B.acc||'')||[...k].some(id=>PL.some(([p])=>(a.m[id]?.[p]||'')!==(B.m[id]?.[p]||'')))};
 function noteState(){const u=unsaved();$('saveNote').classList.toggle('un',u);$('saveNote').setAttribute('aria-label',u?'Guardar nota (hay cambios sin guardar)':'Guardar nota');
   const d=B?.t&&new Date(B.t).toLocaleString('es-ES',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   $('nst').textContent=!ids().length?'':u?(d?`Hay cambios que no están en la nota (última vez: ${d}).`:'Aún no has guardado la nota.'):`La nota está al día (${d}).`}
 const EN=['January','February','March','April','May','June','July','August','September','October','November','December'];
-const LET={cuenta:'K',fondos:'F',ahorro:'D',bolsa:'B',tarjeta:'R',pension:'P'};
 function noteText(){
   const es=n=>String(n).replace('.',','),d=new Date();
-  return['TOTAL',`Guardado desde Mi patrimonio: ${d.toLocaleDateString('es-ES')} ${pad(d.getHours())}:${pad(d.getMinutes())}`,'',...ids().map(id=>{
+  return['TOTAL',`Guardado desde Mi patrimonio: ${d.toLocaleDateString('es-ES')} ${pad(d.getHours())}:${pad(d.getMinutes())}`,'',...(CFG?[CFG,'']:[]),...ids().map(id=>{
     const[y,m]=id.split('-'),k=rate(id,'DKK'),o=[EN[m-1]+' '+y.slice(2)],fx=new Set(),done=[];
     const only=(p,...c)=>lines(id,p).every(x=>c.includes(x.c)),dk=k>7.2&&k<7.7;
     const short=l=>{const g=group(l),t=[];if(g.EUR)t.push(g.EUR);if(g.DKK)t.push((/[+-]/.test(g.DKK)?`(${g.DKK})`:g.DKK)+'/'+es(k));return t.join('+')};
     const long=p=>{const g=group(lines(id,p));Object.keys(g).forEach(c=>c!=='EUR'&&fx.add(c));o.push(NAME[p]+': '+Object.entries(g).map(([c,e])=>e+' '+c).join(' + ').replace(/\+ -/g,'- '))};
-    for(const p in LET){
-      const l=lines(id,p),q=p==='bolsa'?lines(id,'liquidez'):[];if(!l.length&&!q.length)continue;
-      const qs=q.length&&dk&&only('liquidez','DKK'),ok=p==='bolsa'?only(p,'EUR'):only(p,'EUR',...(dk?['DKK']:[]));
+    for(const[p]of PL){if(p===A.liq&&A.liqOf)continue;
+      const L=A.LET[p]?.toUpperCase(),l=lines(id,p),q=p===A.liqOf?lines(id,A.liq):[];if(!l.length&&!q.length)continue;
+      if(!L){if(l.length)long(p);if(q.length)long(A.liq);continue}
+      const qs=q.length&&dk&&only(A.liq,'DKK'),ok=p===A.liqOf?only(p,'EUR'):only(p,'EUR',...(dk?['DKK']:[]));
       const all=[...(ok?l:[]),...(qs?q:[])];
-      if(all.length)o.push(LET[p]+'='+short(all)+(p==='pension'&&!S.cfg.pens?'x0':''));
-      if(!ok&&l.length)long(p);if(q.length&&!qs)long('liquidez');
-      done.push(LET[p]);
+      if(all.length)o.push(L+'='+short(all)+(p==='pension'&&!S.cfg.pens?'x0':''));
+      if(!ok&&l.length)long(p);if(q.length&&!qs)long(A.liq);
+      done.push(L);
     }
     fx.forEach(c=>rate(id,c)&&o.push(`Cambio: 1 EUR = ${es(rate(id,c))} ${c}`));
-    const s=stat(id),kd=['cuenta','ahorro'].map(p=>val(id,p));
-    if(!s.miss.length){if(kd[0]&&kd[1])o.push('K+D='+nf(kd[0].t+kd[1].t));if(done.length>1)o.push(done.join('+')+'='+nf(s.t))}
+    const s=stat(id),sb=PL.filter(x=>x[4]&&A.LET[x[0]]),kd=sb.map(x=>val(id,x[0]));
+    if(!s.miss.length){if(sb.length>1&&kd.every(Boolean))o.push(sb.map(x=>x[2].toUpperCase()).join('+')+'='+nf(kd.reduce((a,v)=>a+v.t,0)));if(done.length>1)o.push(done.join('+')+'='+nf(s.t))}
     return o.join('\n')+'\n'})].join('\n');
 }
 const savedNote=m=>{B=snap();keepB();render();$('sv').close();toast(m)};
@@ -481,40 +514,43 @@ $('svCopy').onclick=async()=>{try{await navigator.clipboard.writeText(noteText()
 let N=null,Q=null;
 function plan(){ // what to take from the note, what to keep, what changed on both sides
   const q={take:[],clash:[],kept:0},F=N.months,all=new Set([...Object.keys(F),...(N.full?[...ids(),...Object.keys(B?.m||{})]:[])]);
-  for(const id of[...all].sort())for(const[p]of PL){
+  for(const id of[...all].sort())for(const[p]of N.a.PL){
     const f=canon(F[id]?.v[p],c=>F[id].r[c]||rate(id,c)),l=here(id,p),b=B?.m[id]?.[p]||'';
     if(f===l||(!f&&!N.full))continue;
     if(f===b)q.kept++;else if(l===b)q.take.push([id,p]);else if(f||b)q.clash.push([id,p]);else q.kept++;
   }
   return q}
 function preview(){
-  N=parseNote($('txt').value,cur);Q=plan();const k=Object.keys(N.months),show=l=>l?.length?Object.entries(group(l)).map(([c,e])=>nf(calc(e))+' '+c).join(' + '):'sin anotar';
+  const tx=$('txt').value,c=parseCfg(tx),a=c?mkAcc(c.list):A;
+  N=parseNote(c?c.rest:tx,cur,undefined,a);N.a=a;N.cfg=c&&cfgText(c.list);const nc=!!N.cfg&&N.cfg!==CFG;Q=plan();const k=Object.keys(N.months),show=l=>l?.length?Object.entries(group(l)).map(([c,e])=>nf(calc(e))+' '+c).join(' + '):'sin anotar';
   const mark=new Set(Q.clash.map(String)),list=[...Q.take,...Q.clash].sort(),by=Map.groupBy?Map.groupBy(list,x=>x[0]):list.reduce((m,x)=>m.set(x[0],[...(m.get(x[0])||[]),x]),new Map());
   const say=(c,t,...x)=>$('pv').append(el(c==='hint'?'p':'div',{className:c},t,...x.map(b=>el('span',{},b))));
   $('pv').replaceChildren();
   if(N.diff.length)say('bad','El total escrito en la nota no coincide con la suma:',...N.diff.map(d=>`${cap(mName(d.id))}: la nota dice ${eur(d.note)}, la suma da ${eur(d.t)}`));
   else if(N.checked)say('hint',`Los totales de ${N.checked} ${N.checked>1?'meses coinciden':'mes coincide'} con los de tu nota.`);
+  if(nc)say('hint',`Lista de cuentas: ${a.PL.map(x=>x[1]).join(', ')}. Se guardará en este dispositivo.`);
   if(N.bad.length)say('bad','No he entendido estas líneas y no se importan:',...N.bad);
-  if(!k.length&&$('txt').value.trim()&&!N.bad.length)say('bad','No encuentro ninguna cuenta con importe en este texto.');
+  if(!k.length&&!N.cfg&&tx.trim()&&!N.bad.length)say('bad','No encuentro ninguna cuenta con importe en este texto.');
   if(k.length&&!list.length)say('hint','No hay nada nuevo en la nota.');
   if(k.length&&Q.kept)say('hint',`Se ${Q.kept>1?`conservan ${Q.kept} datos`:'conserva 1 dato'} de este dispositivo que la nota aún no tiene. Guarda la nota después.`);
   by.forEach((xs,id)=>$('pv').append(el('div',{},el('h3',{},cap(mName(id))),...xs.map(x=>{const p=x[1],f=N.months[id]?.v[p];
-    return el('p',{},el('span',{},NAME[p]),el('span',{className:'num',style:'text-align:right'},mark.has(String(x))?`nota: ${show(f)} · aquí: ${show(lines(id,p))}`:show(f)))}))));
+    return el('p',{},el('span',{},a.NAME[p]),el('span',{className:'num',style:'text-align:right'},mark.has(String(x))?`nota: ${show(f)} · aquí: ${show(lines(id,p))}`:show(f)))}))));
   $('cf').hidden=!Q.clash.length;
-  const n=by.size;$('imOk').disabled=!k.length;$('imOk').textContent=n>1?`Importar ${n} meses`:n?'Importar '+mName([...by.keys()][0]):'Importar';
+  const n=by.size;$('imOk').disabled=!k.length&&!nc;$('imOk').textContent=n>1?`Importar ${n} meses`:n?'Importar '+mName([...by.keys()][0]):nc?'Usar estas cuentas':'Importar';
 }
 const openNote=t=>{if(t!=null)$('txt').value=t;preview();if(!$('im').open)$('im').showModal()};
 $('openNote').onclick=()=>openNote();$('imX').onclick=()=>$('im').close();$('txt').oninput=preview;
 $('pickB').onclick=()=>$('file').click();$('file').onchange=async e=>{const f=e.target.files[0];if(f)openNote(await readText(f));e.target.value=''};
 async function readText(f){const b=await f.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(b)}catch{return new TextDecoder('windows-1252').decode(b)}}
 if(PWA&&navigator.clipboard?.readText){$('pasteB').hidden=false;$('pasteB').onclick=async()=>{try{openNote(await navigator.clipboard.readText())}catch{$('txt').focus()}}}
-$('imF').onsubmit=e=>{e.preventDefault();if(!Object.keys(N.months).length)return;
+$('imF').onsubmit=e=>{e.preventDefault();if(!Object.keys(N.months).length&&!(N.cfg&&N.cfg!==CFG))return;
+  if(N.cfg&&N.cfg!==CFG){CFG=N.cfg;setAcc(N.a);try{localStorage.setItem(KEY+'-cuentas',CFG)}catch{}}
   const xs=[...Q.take,...($('cfS').value==='f'?Q.clash:[])],k=[...new Set(xs.map(x=>x[0]))].sort(),t=now();keep(k);backB=JSON.stringify(B);
   for(const[id,p]of xs){const F=N.months[id],l=F?.v[p]||[];M(id).v[p]={t,l};for(const{c}of l)if(F.r[c])M(id).r[c]={t,x:F.r[c]}}
   if(N.pens!==null&&N.pens!==S.cfg.pens&&N.pens!==B?.pens){backC=S.cfg.pens;S.cfg={pens:N.pens,t}}
-  const nb=N.full||!B?{m:{}}:B;nb.t=t;nb.pens=N.pens??nb.pens??S.cfg.pens;
+  const nb=N.full||!B?{m:{}}:B;nb.t=t;nb.pens=N.pens??nb.pens??S.cfg.pens;if(N.cfg)nb.acc=N.cfg;
   for(const id in N.months)for(const p in N.months[id].v)(nb.m[id]??={})[p]=canon(N.months[id].v[p],c=>N.months[id].r[c]||rate(id,c));
-  B=nb;keepB();if(k.length)cur=k.at(-1);save('cfg',...k);fillRates(k);$('txt').value='';$('im').close();toast(k.length>1?k.length+' meses importados':k.length?cap(mName(cur))+' importado':'La nota ya estaba al día',k.length>0)};
+  B=nb;keepB();if(k.length)cur=k.at(-1);save('cfg',...k);fillRates(k);$('txt').value='';$('im').close();toast(k.length>1?k.length+' meses importados':k.length?cap(mName(cur))+' importado':N.cfg?'Lista de cuentas cargada':'La nota ya estaba al día',k.length>0)};
 
 $('prev').onclick=()=>{cur=shift(cur,-1);render()};$('next').onclick=()=>{if(cur<nowId())cur=shift(cur,1);render()};
 $('copyPrev').onclick=()=>{const pr=stat(cur).pr;if(!pr)return;keep([cur]);const t=now();PL.forEach(([p])=>{const l=lines(pr,p);if(!lines(cur,p).length&&l.length)M(cur).v[p]={t,l:l.map(x=>({...x}))}});for(const{c}of PL.flatMap(([p])=>lines(cur,p)))if(c==='DKK'&&!raw(cur,c)&&rate(cur,c))M(cur).r[c]={t,x:rate(cur,c)};save(cur);fillRates([cur]);toast('Copiado de '+mName(pr),true)};
